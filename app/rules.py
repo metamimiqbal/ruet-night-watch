@@ -949,9 +949,11 @@ def referenced_facts(compiled: dict) -> list[str]:
 
 
 # ----------------------------------------------------------- outcome policy
-# PROVISIONAL (ARCHITECTURE.md, open interpretation): no organizer ruling was
-# available. Change only this block if a ruling arrives; tests in
-# tests/test_rules.py::TestMultiMatchPolicy pin the current choice.
+# CONFIRMED by organizer: strictest matched decision wins (DECLINE > HOLD > APPROVE),
+# reason_codes includes only reasons from matched rules whose decision equals the
+# winning decision (in evaluation order), and matched_rules keeps all matched rules.
+# PROVISIONAL (unsettled): repeated reasons among winning-decision rules are
+# deduplicated on first occurrence (dropping NONE if paired with a non-NONE reason).
 DECISION_STRENGTH = {"APPROVE": 0, "HOLD": 1, "DECLINE": 2}
 
 
@@ -962,6 +964,8 @@ def resolve_matches(matched: list[dict], default: dict) -> dict:
     decision = max((r["then"]["decision"] for r in matched), key=DECISION_STRENGTH.__getitem__)
     reasons: list[str] = []
     for r in matched:
+        if r["then"]["decision"] != decision:
+            continue
         if r["then"]["reason"] not in reasons:
             reasons.append(r["then"]["reason"])
     if len(reasons) > 1 and "NONE" in reasons:

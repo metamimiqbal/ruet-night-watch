@@ -14,7 +14,8 @@ Phase 7 (Night 0 replay client, 9-dimension verification, restart & timing check
 - [x] Map all event types, successful response fields and graded errors to proposed checks in [the contract](docs/api.md).
 - [x] Describe session ownership, atomic settlement, restart behavior and host requirements in [the architecture](ARCHITECTURE.md).
 - [ ] Leader to confirm team assignments and hosting access/budget.
-- [ ] Leader to check Discord for the participant guidelines, submission form and cited ruling on multi-match outcomes/repeated reasons. See the discriminating tests in the architecture.
+- [x] Organizer confirmed multi-match decision priority (`DECLINE > HOLD > APPROVE`), winning-decision `reason_codes` filtering (`matched_rules` keeps all matched rules), and `received_at`-insensitive duplicate detection; applied in `app/rules.py::resolve_matches` and `app/coordinator.py::canonical_json` (only repeated-reason deduplication within the winning decision remains provisional).
+- [ ] Leader to confirm participant guidelines and submission form details.
 - [x] Phase 1 reviewed; Phase 2 started on instruction.
 - [x] Phase 2: `/health`, `/decide` validation for all 15 types, exact 400 codes, first_seen absent vs null, invalid events consume no seq, valid SESSION_START ACK. 106 pytest checks pass in-process.
 - [ ] Phase 2 follow-up: run uvicorn locally and curl it (sandbox blocked port 8765).

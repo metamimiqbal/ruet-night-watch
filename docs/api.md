@@ -38,7 +38,7 @@ Rulesets contain version, default {decision, reason} and rules, each with id, in
 | Field | Check |
 | --- | --- |
 | decision | Non-money events ACK. Incoming money APPROVE. Outgoing money APPROVE, HOLD or DECLINE. |
-| reason_codes | Ordered array. Ordinary ACK or credit gives ["NONE"]. Check all fraud families and pipeline overrides separately. |
+| reason_codes | Ordered array of reasons from matched rules whose decision equals the winning rule-engine decision (evaluation order), or one pipeline code. Ordinary ACK or credit gives ["NONE"]. Check all fraud families and pipeline overrides separately. |
 | matched_rules | IDs in evaluation order, empty when bypassed or no match. An exhausted hold bucket preserves matched IDs. |
 | actions | Empty array or exactly one object with type FREEZE and the source account_id. |
 | balance_after | Available integer balance after a money event. Absent or null for non-money events. |
@@ -59,7 +59,7 @@ Return an object with the single key error and its string code. The invalid grad
 | 400 | UNKNOWN_TYPE | Use an unrecognized event type. |
 | 400 | UNKNOWN_SESSION | Send a valid money event for a night that has never started. |
 | 400 | UNKNOWN_ACCOUNT | Use an unknown source or an unknown internal destination. |
-| 409 | PAYLOAD_MISMATCH | Reuse a known seq with a changed payload. Preserve the original response and effects. |
+| 409 | PAYLOAD_MISMATCH | Reuse a known seq with a changed payload (excluding top-level `received_at`, which may differ on duplicates). Preserve the original response and effects. |
 | 409 | STALE_SEQ | Let a gap expire, process later work, then send the skipped slot. |
 | 422 | COMPILATION_FAILED | Start or update only. Consume seq and replay the same 422 on retry. Failed start retains accounts and default. Failed update keeps the prior rules. |
 

@@ -27,8 +27,9 @@ ProcessorFn = Callable[[sqlite3.Connection, dict[str, Any]], tuple[int, dict[str
 
 
 def canonical_json(obj: dict[str, Any]) -> str:
-    """Type-aware, key-order-independent JSON string (True != 1, 1 != 1.0)."""
-    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    """Type-aware, key-order-independent JSON string ignoring top-level received_at."""
+    normalized = {k: v for k, v in obj.items() if k != "received_at"}
+    return json.dumps(normalized, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
 def default_processor(conn: sqlite3.Connection, event: dict[str, Any]) -> tuple[int, dict[str, Any], bool]:

@@ -18,14 +18,14 @@
 
 | Command | Result |
 | --- | --- |
-| `.venv/bin/python -m pytest -q` | 155 passed (`0` failed, `0` skipped; `11.71 s`) |
+| `.venv/bin/python -m pytest -q` | 157 passed (`0` failed, `0` skipped; `12.07 s`) |
 | `.venv/bin/python -m scripts.replay_night0` | `Night P-03 OK \| health=0.70 ms \| max_decide=31.73 ms` |
 | Latency benchmark script (`TESTING.md`) | `health=0.51ms 10rule_start=8.66ms burst30_max=8.26ms gap1500=1503.07ms` |
 
 ## Limitations and remaining risks
 
 - **No live TCP/HTTPS socket verification yet:** all Phase 7 HTTP checks ran in-process via `TestClient` / `httpx.ASGITransport` because the sandbox restricts local HTTP ports. External HTTPS health (`< 90 s`), Render cold start, persistent disk `/var/data`, and external `scripts.replay_night0 --base-url <url>` must be verified in Phase 8 upon deployment authorization.
-- **Phase 1 open items remain:** organizer Discord confirmation on multi-match outcome/reason handling (provisional policy isolated in `app/rules.py::resolve_matches`), participant guidelines, and submission form access.
+- **Organizer clarification applied:** strictest multi-match decision (`DECLINE > HOLD > APPROVE`), `reason_codes` filtered to matched rules with the winning decision (keeping all `matched_rules` in evaluation order), and duplicate replay ignoring top-level `received_at` across `SESSION_START`, pending, completed, post-`RULES_UPDATE`, and post-`SESSION_END` deliveries. Only repeated-reason deduplication among winning-decision rules remains provisional (`app/rules.py::resolve_matches`). Participant guidelines and submission form access remain leader items.
 
 ## Phase 8 — README documentation check
 

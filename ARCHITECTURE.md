@@ -32,12 +32,13 @@ Candidate: a single paid Render web service with a persistent disk, public TLS e
 
 Acceptance on the selected host requires external health within 90 seconds, concurrent reversed-wave delivery, a burst of about 30, each decide response within eight seconds, and a restart that preserves old replies. Record the deployed commit and disable automatic deployments before lock.
 
-## Open interpretations and discriminating tests
+## Confirmed rulings and remaining open interpretations
 
-| Question | Working assumption for team review | Test to settle it |
+| Question | Policy | Test to verify or distinguish |
 | --- | --- | --- |
-| Which decision wins when multiple rules match and continue? | Provisional: strongest matched decision wins (DECLINE, then HOLD, then APPROVE). Keep this choice in one evaluator operation. | Match HOLD/DECLINE/APPROVE in that order, then reverse the order. First-match, last-match and strongest-match policies yield distinguishable pairs. Obtain the organizer's expected pair before treating this as an oracle. |
-| How are repeated reasons emitted? | Provisional: preserve first occurrence in evaluation order. | Match three continued rules with reasons A, B, A and compare [A,B] with [A,B,A]. Check NONE mixed with a fraud reason separately. |
+| Which decision wins when multiple rules match and continue? | **Confirmed by organizer:** strictest matched decision wins (`DECLINE > HOLD > APPROVE`). `reason_codes` includes reasons only from matched rules whose decision equals the winning decision (in evaluation order); `matched_rules` keeps all matched rules in evaluation order. | `tests/test_rules.py::TestMultiMatchPolicy` covers mixed `APPROVE`/`HOLD`/`DECLINE` matches in both orders and multiple distinct winning reasons. |
+| How are duplicates compared when `received_at` differs? | **Confirmed by organizer:** a duplicate has the same `session_id`, `seq`, and payload even when top-level `received_at` differs; `canonical_json` ignores top-level `received_at` while any other field change returns `409 PAYLOAD_MISMATCH`. | `tests/test_delivery.py::test_received_at_change_is_duplicate_across_lifecycle` covers `SESSION_START`, pending coalescing, completed money events, post-`RULES_UPDATE`, and post-`SESSION_END`. |
+| How are repeated reasons among winning-decision rules emitted? | **Provisional (unsettled):** preserve first occurrence in evaluation order (dropping `NONE` if paired with a non-`NONE` winning reason). | `tests/test_rules.py::TestMultiMatchPolicy::test_repeated_winning_reasons_deduped_in_first_seen_order_provisional` pins `[A, B]` vs `[A, B, A]`. |
 | What if several adjacent seqs never arrive? | One observed gap deadline skips the missing range up to the smallest buffered event. | Drop seqs 2–4, deliver 5, then send 3 late. Check bounded completion and a stale response. |
 
-The local rule language and Night 0 do not distinguish the multi-match alternatives. Tamim owns confirmation in the organizer Discord and the submission-form/guideline check. Record any ruling with its source and update the relevant test before implementation.
+The organizer clarified strictest-decision multi-match, winning-decision reason filtering, and `received_at`-insensitive duplicate detection. Only repeated-reason deduplication within the winning decision remains provisional (isolated in `app/rules.py::resolve_matches`).

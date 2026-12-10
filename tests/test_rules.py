@@ -290,11 +290,12 @@ def test_ordering_disabled_stop_and_default():
     # Disabled rule's fact excluded; rule AFTER stop rule still included in referenced_facts.
     assert rules.referenced_facts(compiled) == ["f.failed_logins_30m"]
 
-    # Code-point tie-break: "R-10" < "R-2". R-STOP matches at 500 and stops before R-AFTER.
+    # Code-point tie-break: "R-10" < "R-2". R-STOP (DECLINE) matches at 500 and stops before R-AFTER.
+    # Only winning-decision (DECLINE) reasons appear in reason_codes; matched_rules keeps all matched rules.
     res = rules.evaluate(compiled, _facts_fn({"event.amount": 500, "f.failed_logins_30m": 3}))
     assert res == {
         "decision": "DECLINE",
-        "reason_codes": ["CARD_TESTING", "MULE_ACTIVITY", "ACCOUNT_TAKEOVER"],
+        "reason_codes": ["ACCOUNT_TAKEOVER"],
         "matched_rules": ["R-10", "R-2", "R-STOP"],
         "freeze": True,
     }
@@ -309,10 +310,10 @@ def test_ordering_disabled_stop_and_default():
     assert res3 == {"decision": "APPROVE", "reason_codes": ["NONE"], "matched_rules": [], "freeze": False}
 
 
-# ====================== provisional multi-match policy (ARCHITECTURE.md)
+# ==================== multi-match policy (organizer ruling + repeated caveat)
 
 class TestMultiMatchPolicy:
-    """Discriminating tests pinning the provisional policy in app/rules.py::resolve_matches."""
+    """Tests for organizer-confirmed multi-match semantics and the provisional repeated-reason choice."""
 
     def _rule(self, rid: str, prio: int, dec: str, reason: str, freeze: bool = False) -> dict:
         return {
@@ -324,9 +325,9 @@ class TestMultiMatchPolicy:
             "stop": False,
         }
 
-    def test_strongest_decision_wins_regardless_of_order(self):
+    def test_strongest_decision_wins_and_filters_reasons_keeping_all_matched_rules(self):
         default = {"decision": "APPROVE", "reason": "NONE"}
-        # Order A: HOLD, DECLINE, APPROVE -> strongest=DECLINE (first=HOLD, last=APPROVE)
+        # Order A: HOLD, DECLINE, APPROVE -> DECLINE wins; reason_codes has only DECLINE's reason
         order_a = {
             "version": "A",
             "default": default,
@@ -336,7 +337,7 @@ class TestMultiMatchPolicy:
                 self._rule("R3", 30, "APPROVE", "NONE"),
             ],
         }
-        # Order B: APPROVE, DECLINE, HOLD -> strongest=DECLINE (first=APPROVE, last=HOLD)
+        # Order B: APPROVE, DECLINE, HOLD -> DECLINE wins; matched_rules preserves all 3 in order
         order_b = {
             "version": "B",
             "default": default,
@@ -346,24 +347,73 @@ class TestMultiMatchPolicy:
                 self._rule("R3", 30, "HOLD", "MULE_ACTIVITY"),
             ],
         }
-        res_a = rules.evaluate(order_a, _facts_fn({}))
-        res_b = rules.evaluate(order_b, _facts_fn({}))
-        assert res_a["decision"] == "DECLINE" and res_a["freeze"] is True
-        assert res_b["decision"] == "DECLINE" and res_b["freeze"] is True
-
-    def test_repeated_reasons_deduped_in_first_seen_order_and_none_dropped(self):
-        default = {"decision": "APPROVE", "reason": "NONE"}
-        rs = {
-            "version": "R",
+        # Order C: APPROVE + HOLD -> HOLD wins; excludes APPROVE reason
+        order_c = {
+            "version": "C",
             "default": default,
             "rules": [
                 self._rule("R1", 10, "APPROVE", "NONE"),
+                self._rule("R2", 20, "HOLD", "CARD_TESTING"),
+            ],
+        }
+        res_a = rules.evaluate(order_a, _facts_fn({}))
+        res_b = rules.evaluate(order_b, _facts_fn({}))
+        res_c = rules.evaluate(order_c, _facts_fn({}))
+
+        assert res_a == {
+            "decision": "DECLINE",
+            "reason_codes": ["ACCOUNT_TAKEOVER"],
+            "matched_rules": ["R1", "R2", "R3"],
+            "freeze": True,
+        }
+        assert res_b == {
+            "decision": "DECLINE",
+            "reason_codes": ["ACCOUNT_TAKEOVER"],
+            "matched_rules": ["R1", "R2", "R3"],
+            "freeze": True,
+        }
+        assert res_c == {
+            "decision": "HOLD",
+            "reason_codes": ["CARD_TESTING"],
+            "matched_rules": ["R1", "R2"],
+            "freeze": False,
+        }
+
+    def test_multiple_winning_rules_with_different_reasons_preserve_evaluation_order(self):
+        default = {"decision": "APPROVE", "reason": "NONE"}
+        rs = {
+            "version": "MULTI",
+            "default": default,
+            "rules": [
+                self._rule("R1", 10, "HOLD", "CARD_TESTING"),
+                self._rule("R2", 20, "DECLINE", "MULE_ACTIVITY"),
+                self._rule("R3", 30, "APPROVE", "NONE"),
+                self._rule("R4", 40, "DECLINE", "ACCOUNT_TAKEOVER", freeze=True),
+            ],
+        }
+        res = rules.evaluate(rs, _facts_fn({}))
+        assert res == {
+            "decision": "DECLINE",
+            "reason_codes": ["MULE_ACTIVITY", "ACCOUNT_TAKEOVER"],
+            "matched_rules": ["R1", "R2", "R3", "R4"],
+            "freeze": True,
+        }
+
+    def test_repeated_winning_reasons_deduped_in_first_seen_order_provisional(self):
+        # Discriminating test for the still-unsettled detail: repeated reasons among winning rules.
+        default = {"decision": "APPROVE", "reason": "NONE"}
+        rs = {
+            "version": "REP",
+            "default": default,
+            "rules": [
+                self._rule("R1", 10, "HOLD", "NONE"),
                 self._rule("R2", 20, "HOLD", "MULE_ACTIVITY"),
                 self._rule("R3", 30, "HOLD", "CARD_TESTING"),
                 self._rule("R4", 40, "HOLD", "MULE_ACTIVITY"),
             ],
         }
         res = rules.evaluate(rs, _facts_fn({}))
+        assert res["decision"] == "HOLD"
         assert res["reason_codes"] == ["MULE_ACTIVITY", "CARD_TESTING"]
         assert res["matched_rules"] == ["R1", "R2", "R3", "R4"]
 

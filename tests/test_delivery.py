@@ -640,3 +640,87 @@ def test_concurrent_starts_serialized(tmp_path):
         finally:
             app.state.manager.close()
     asyncio.run(_run())
+
+
+def test_received_at_change_is_duplicate_across_lifecycle(tmp_path):
+    """Organizer ruling: changed received_at alone is a duplicate; any other change is PAYLOAD_MISMATCH."""
+    async def _run():
+        db_file = str(tmp_path / "recv_at.db")
+        app = main.create_app(db_file)
+        try:
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="http://test"
+            ) as client:
+                # 1. SESSION_START duplicate with different received_at -> exact replay; changed ts -> 409
+                start1 = make_start(balance=5000, gap_timeout_ms=1500)
+                r_s1 = await post_json(client, start1)
+                assert (r_s1.status_code, r_s1.json()) == (200, ACK)
+                start_later_recv = {**start1, "received_at": "2026-12-10T22:30:09+06:00"}
+                r_s1_dup = await post_json(client, start_later_recv)
+                assert (r_s1_dup.status_code, r_s1_dup.json()) == (200, ACK)
+                start_diff_ts = {**start1, "ts": "2026-12-10T22:30:01+06:00"}
+                assert (await post_json(client, start_diff_ts)).status_code == 409
+
+                # 2. Pending out-of-order seq 3: duplicate with different received_at coalesces!
+                ev3 = make_login(seq=3, device_id="D-PEND")
+                ev3_later_recv = {**ev3, "received_at": "2026-12-10T22:30:15+06:00"}
+                t3a = asyncio.create_task(post_json(client, ev3))
+                await asyncio.sleep(0.02)
+                t3b = asyncio.create_task(post_json(client, ev3_later_recv))
+                await asyncio.sleep(0.02)
+                assert not t3a.done() and not t3b.done()
+
+                # Changing another field on pending seq 3 still returns 409 PAYLOAD_MISMATCH
+                ev3_diff_dev = {**ev3, "device_id": "D-OTHER", "received_at": "2026-12-10T22:30:16+06:00"}
+                assert (await post_json(client, ev3_diff_dev)).status_code == 409
+
+                # Deliver seq 2 -> both pending seq 3 callers succeed
+                assert (await post_json(client, make_login(seq=2))).status_code == 200
+                r3a, r3b = await asyncio.gather(t3a, t3b)
+                assert r3a.status_code == 200 and r3a.json() == r3b.json() == ACK
+
+                # 3. Completed money TRANSFER at seq 4 (5000 -> 4000): changed received_at replays and debits once!
+                tx4 = {
+                    "session_id": "S-1", "seq": 4, "type": "TRANSFER",
+                    "ts": "2026-12-10T22:31:00+06:00", "received_at": "2026-12-10T22:31:01+06:00",
+                    "customer": CUSTOMER, "account_id": "A-1", "amount": 1000,
+                    "rail": "NPSB", "device_id": "D-1", "geo": "Dhaka",
+                    "counterparty": {"account_id": "X-1", "bank": "B", "name": "N", "first_seen": None},
+                }
+                r4 = await post_json(client, tx4)
+                assert r4.status_code == 200 and r4.json()["balance_after"] == 4000
+                r4_dup = await post_json(client, {**tx4, "received_at": "2026-12-10T22:31:45+06:00"})
+                assert (r4_dup.status_code, r4_dup.json()) == (200, r4.json())
+                # Changed amount -> 409 PAYLOAD_MISMATCH
+                assert (await post_json(client, {**tx4, "amount": 1001})).status_code == 409
+
+                # 4. After RULES_UPDATE (seq 5), seq 4 with yet another received_at still replays original body!
+                upd5 = {
+                    "session_id": "S-1", "seq": 5, "type": "RULES_UPDATE",
+                    "ts": "2026-12-10T22:32:00+06:00", "received_at": "2026-12-10T22:32:00+06:00",
+                    "rules": {
+                        "version": "R-2",
+                        "default": {"decision": "DECLINE", "reason": "MULE_ACTIVITY"},
+                        "rules": [],
+                    },
+                }
+                assert (await post_json(client, upd5)).status_code == 200
+                r4_after_upd = await post_json(client, {**tx4, "received_at": "2026-12-10T22:32:55+06:00"})
+                assert (r4_after_upd.status_code, r4_after_upd.json()) == (200, r4.json())
+
+                # Verify balance was debited only once (still 4000, confirmed via SQLite)
+                conn = sqlite3.connect(db_file)
+                bal = conn.execute("SELECT balance FROM accounts WHERE session_id='S-1'").fetchone()[0]
+                conn.close()
+                assert bal == 4000
+
+                # 5. After SESSION_END (seq 6), seq 1, 4, 6 with changed received_at still replay verbatim!
+                end6 = make_end(seq=6)
+                r6 = await post_json(client, end6)
+                assert (r6.status_code, r6.json()) == (200, ACK)
+                assert (await post_json(client, {**start1, "received_at": "2026-12-10T22:40:00+06:00"})).json() == ACK
+                assert (await post_json(client, {**tx4, "received_at": "2026-12-10T22:40:01+06:00"})).json() == r4.json()
+                assert (await post_json(client, {**end6, "received_at": "2026-12-10T22:40:02+06:00"})).json() == ACK
+        finally:
+            app.state.manager.close()
+    asyncio.run(_run())
