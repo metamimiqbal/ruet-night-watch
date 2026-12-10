@@ -399,23 +399,71 @@ class TestMultiMatchPolicy:
             "freeze": True,
         }
 
+    def test_none_alone_vs_none_with_other_winning_reasons_and_losing_reasons(self):
+        default = {"decision": "APPROVE", "reason": "NONE"}
+
+        # 1. NONE alone on winning decision -> ["NONE"]
+        rs_none_only = {
+            "version": "N1",
+            "default": default,
+            "rules": [self._rule("R1", 10, "HOLD", "NONE")],
+        }
+        assert rules.evaluate(rs_none_only, _facts_fn({})) == {
+            "decision": "HOLD",
+            "reason_codes": ["NONE"],
+            "matched_rules": ["R1"],
+            "freeze": False,
+        }
+
+        # 2. ["NONE", "MULE_ACTIVITY"] on winning decision -> ["MULE_ACTIVITY"]
+        rs_none_plus_fraud = {
+            "version": "N2",
+            "default": default,
+            "rules": [
+                self._rule("R1", 10, "HOLD", "NONE"),
+                self._rule("R2", 20, "HOLD", "MULE_ACTIVITY"),
+            ],
+        }
+        assert rules.evaluate(rs_none_plus_fraud, _facts_fn({})) == {
+            "decision": "HOLD",
+            "reason_codes": ["MULE_ACTIVITY"],
+            "matched_rules": ["R1", "R2"],
+            "freeze": False,
+        }
+
+        # 3. Losing HOLD rule has MULE_ACTIVITY, winning DECLINE rule has NONE:
+        #    losing reason must NOT enter reason_codes, so winning NONE remains ["NONE"].
+        rs_losing_excluded = {
+            "version": "N3",
+            "default": default,
+            "rules": [
+                self._rule("R1", 10, "HOLD", "MULE_ACTIVITY"),
+                self._rule("R2", 20, "DECLINE", "NONE", freeze=False),
+            ],
+        }
+        assert rules.evaluate(rs_losing_excluded, _facts_fn({})) == {
+            "decision": "DECLINE",
+            "reason_codes": ["NONE"],
+            "matched_rules": ["R1", "R2"],
+            "freeze": False,
+        }
+
     def test_repeated_winning_reasons_deduped_in_first_seen_order_provisional(self):
-        # Discriminating test for the still-unsettled detail: repeated reasons among winning rules.
+        # Discriminating test for the still-unsettled detail: repeated non-NONE reasons among winning rules.
         default = {"decision": "APPROVE", "reason": "NONE"}
         rs = {
             "version": "REP",
             "default": default,
             "rules": [
-                self._rule("R1", 10, "HOLD", "NONE"),
-                self._rule("R2", 20, "HOLD", "MULE_ACTIVITY"),
-                self._rule("R3", 30, "HOLD", "CARD_TESTING"),
-                self._rule("R4", 40, "HOLD", "MULE_ACTIVITY"),
+                self._rule("R1", 10, "HOLD", "MULE_ACTIVITY"),
+                self._rule("R2", 20, "HOLD", "CARD_TESTING"),
+                self._rule("R3", 30, "HOLD", "MULE_ACTIVITY"),
             ],
         }
         res = rules.evaluate(rs, _facts_fn({}))
         assert res["decision"] == "HOLD"
         assert res["reason_codes"] == ["MULE_ACTIVITY", "CARD_TESTING"]
-        assert res["matched_rules"] == ["R1", "R2", "R3", "R4"]
+        assert res["matched_rules"] == ["R1", "R2", "R3"]
 
 
 # ========================================== HTTP 422, update & restart

@@ -30,7 +30,7 @@ A parameterized Night 0 variant (`tests/test_verification.py::test_night0_replay
 .venv/bin/python -m pytest -q
 ```
 
-Result: **157 passed** (`0` failed, `0` skipped) in `12.07 s`.
+Result: **158 passed** (`0` failed, `0` skipped) in `11.8 s`.
 
 | Dimension | Marks | Test files & verified cases |
 | --- | ---: | --- |
@@ -56,4 +56,4 @@ Measured in-process (`httpx.AsyncClient` + `ASGITransport`, SQLite WAL):
 ## Remaining Uncovered Cases & Risks
 
 - **No live TCP/TLS socket test in this sandbox** (sandbox blocks local port HTTP; external HTTPS latency, Render cold-start timing, and TLS termination will be verified during Phase 8 deployment).
-- **Repeated-reason deduplication detail** within winning-decision rules remains provisional (`app/rules.py::resolve_matches`); strictest decision (`DECLINE > HOLD > APPROVE`), winning-decision reason filtering, and `received_at`-insensitive duplicate replay are confirmed by the organizer.
+- **Repeated-reason deduplication detail** within winning-decision rules (repeated identical non-`NONE` codes) remains provisional (`app/rules.py::resolve_matches`); strictest decision (`DECLINE > HOLD > APPROVE`), winning-decision reason filtering, omitting `NONE` when paired with other reasons, and `received_at`-insensitive duplicate replay are confirmed by the organizer.

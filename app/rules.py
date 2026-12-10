@@ -949,11 +949,14 @@ def referenced_facts(compiled: dict) -> list[str]:
 
 
 # ----------------------------------------------------------- outcome policy
-# CONFIRMED by organizer: strictest matched decision wins (DECLINE > HOLD > APPROVE),
-# reason_codes includes only reasons from matched rules whose decision equals the
-# winning decision (in evaluation order), and matched_rules keeps all matched rules.
-# PROVISIONAL (unsettled): repeated reasons among winning-decision rules are
-# deduplicated on first occurrence (dropping NONE if paired with a non-NONE reason).
+# CONFIRMED by organizer:
+# - Strictest matched decision wins (DECLINE > HOLD > APPROVE).
+# - reason_codes includes only reasons from matched rules whose decision equals
+#   the winning decision (in evaluation order); matched_rules keeps all matched rules.
+# - When multiple reason codes include NONE, NONE is omitted (if NONE is the
+#   only selected reason, ["NONE"] is returned).
+# PROVISIONAL (unsettled): repeated identical non-NONE reasons among winning-
+# decision rules are deduplicated on first occurrence.
 DECISION_STRENGTH = {"APPROVE": 0, "HOLD": 1, "DECLINE": 2}
 
 
