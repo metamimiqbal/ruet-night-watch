@@ -1,33 +1,32 @@
-# Phase 3 review handoff
+# Phase 4 review handoff
 
-**State:** Phase 3 (per-session sequence ordering, gap handling, duplicate coalescing, atomic SQLite persistence, and exact replay) is implemented and awaiting team review. Phase 4 has not started. Do not begin it until the leader asks.
+**State:** Phase 4 (deterministic spoken-rule compiler, typed condition evaluator, `SESSION_START`/`RULES_UPDATE` compilation and 422 handling) is implemented and awaiting team review. Phase 5 (facts and history computation) has not started. Do not begin it until the leader asks.
 
 ## What works (verified)
 
-- **Durable SQLite store** ([app/store.py](app/store.py)): WAL mode, dedicated single-writer DB thread off the event loop, and explicit `BEGIN IMMEDIATE ... COMMIT/ROLLBACK` transactions across `sessions`, `accounts`, `deliveries`, `skipped_ranges`, and `events`. Default DB path is `NIGHT_WATCH_DB` (or `night_watch.db`).
-- **Per-session coordinator** ([app/coordinator.py](app/coordinator.py)):
-  - Serializes admission and single-step commits with `_op_lock` while releasing the lock whenever a caller waits on `slot.done`.
-  - Out-of-order arrivals (`seq > next_seq`) buffer in `pending`, arm a single monotonic deadline from `config.gap_timeout_ms`, and wake in order as soon as predecessors arrive. Later arrivals never extend an already-armed deadline; partial drains preserve the earliest pending arrival's deadline.
-  - On gap expiry, records `(next_seq, min_pending - 1)` in `skipped_ranges` and drains contiguous buffered events. Late arrivals for skipped slots return `409 {"error":"STALE_SEQ"}`.
-  - Identical in-flight duplicates coalesce onto the same `PendingSlot` (`asyncio.Event`, resilient to an individual client disconnect/cancel) so the step runs once. Different payloads for pending or committed seqs return `409 {"error":"PAYLOAD_MISMATCH"}`.
-  - Committed deliveries replay their exact stored HTTP status and JSON body (including across `RULES_UPDATE`, `SESSION_END`, and process restart).
-  - Concurrent sessions stay isolated even when `account_id`, `customer.id`, and `seq` collide.
-- **Event handling in Phase 3**: `SESSION_START` and the six pure non-money events (`LOGIN`, `DEVICE_CHANGE`, `SIM_SWAP`, `PASSWORD_RESET`, `BENEFICIARY_ADD`, `SESSION_END`) execute, commit atomically, and return `200 ACK`. Money events, `RULES_UPDATE`, and `ANALYST_VERDICT` enter the ordering queue and return `501 {"error":"NOT_IMPLEMENTED"}` without consuming `seq` until Phases 4–6.
+- **Rule compiler & evaluator** ([app/rules.py](app/rules.py)):
+  - Deterministic local compilation of spoken English into typed condition trees (`all`, `any`, `not`, leaf `{fact, op, value}`), outcomes (`decision`, `reason`, `freeze`), and `stop` flag. No network calls and no extra fraud heuristics.
+  - Matches both Night 0 phrasings (`R-1` at seq 1 and `R-2` at seq 5) against the published condition trees in Rule Language §1.7, and evaluates Night 0 seq 6 to `HOLD` / `ACCOUNT_TAKEOVER` / `["R-ATO-03"]`.
+  - Handles outcome-first/last phrasing, nested groups up to 5 levels, all 10 operators (`eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `in`, `not_in`, `contains_any`, `is_missing`), quoted open values (preserving case, spacing, punctuation, empty string, and Bangla), NFC + lowercase substring matching, strict JSON types (`bool != int != str`), large integers, empty lists/groups, unknown facts/windows as missing, ascending `(priority, code-point id)` order, disabled rule exclusion, and `stop` behavior.
+  - `referenced_facts(compiled)` returns the union of built-ins and features read by all enabled rules (including rules after a stop; excluding `event.*`, unknown facts, and disabled-only facts).
+- **Session integration** ([app/coordinator.py](app/coordinator.py), [app/store.py](app/store.py)):
+  - Compilation runs outside the SQLite write transaction.
+  - `SESSION_START` installs compiled rules into SQLite `sessions.rules_json`. On `CompileError`, it consumes `seq=1`, returns `422 {"error":"COMPILATION_FAILED"}`, preserves `accounts` and the supplied `default` with no active rules, and replays the exact `422` on retry and across restarts.
+  - `RULES_UPDATE` atomically replaces the live ruleset on success (`200 ACK`). On `CompileError`, it consumes its `seq`, returns/replays `422`, and keeps the previous ruleset in force.
+- **Provisional multi-match policy**: no organizer ruling was available locally or via Discord. The provisional policy (strongest decision `DECLINE > HOLD > APPROVE`; reasons deduplicated in first-seen order dropping `NONE` when paired with a fraud reason) is isolated in `app/rules.py::resolve_matches` and pinned by `tests/test_rules.py::TestMultiMatchPolicy`.
 
 ## Commands run
 
 | Command | Result |
 | --- | --- |
-| `.venv/bin/python -m pytest -v` | 120 passed (`tests/test_boundary.py` 106 + `tests/test_delivery.py` 14 via `TestClient` and `httpx.ASGITransport`) |
-
-Tests in [tests/test_delivery.py](tests/test_delivery.py) cover: `4` before `3` without awaiting `4`, Night 0 wave seqs `1–4`, pending duplicate coalescing and mismatch, completed replay (with custom `balance_after` and `422`) after later state changes and `SESSION_END`, multi-slot gap expiry and `STALE_SEQ`, non-resetting deadline under continuing arrivals, default `1500 ms` gap wait, partial drain remaining deadline, in-flight coalescing during DB execution, client cancellation safety, concurrent isolated sessions + 10-session burst, atomic rollback on failure, concurrent `SESSION_START` serialization, and full restart recovery from SQLite.
+| `.venv/bin/python -m pytest -v` | 131 passed (`tests/test_boundary.py` 106 + `tests/test_delivery.py` 14 + `tests/test_rules.py` 11) |
 
 ## Limitations and remaining risks
 
-- **Money events, `RULES_UPDATE`, and `ANALYST_VERDICT` still return 501 `NOT_IMPLEMENTED`** (uncommitted) until Phases 4–6 implement compilation, facts, and the ledger. Replay of non-ACK `balance_after`/`422` bodies and rollback atomicity were verified using an injected test processor.
-- **No live-socket uvicorn run in this sandbox** (port restrictions seen in Phase 2); all Phase 3 HTTP tests ran through `httpx.ASGITransport` / `TestClient` in-process. Run `.venv/bin/uvicorn app.main:app --port 8000 --workers 1` locally to confirm socket behavior.
-- **Single-worker assumption:** in-memory coordinator state (`pending`, `gap_timer`) requires `--workers 1` and one service instance as planned in [ARCHITECTURE.md](ARCHITECTURE.md).
-- **Phase 1 open items remain:** multi-match outcome/reason confirmation from Discord, participant guidelines, and submission form access.
+- **Money events and `ANALYST_VERDICT` still return 501 `NOT_IMPLEMENTED`** until Phases 5–6 implement feature computation from session history and the bank decision/ledger pipeline.
+- **Multi-match ruling still unconfirmed** (Phase 1 open item). If the organizer Discord specifies first-match, last-match, or un-deduplicated reasons, update `app/rules.py::resolve_matches` and `TestMultiMatchPolicy`.
+- **Natural-language paraphrase surface**: while tested on Night 0 and unfamiliar paraphrases across §2 keywords, unusual phrasing combinations on hidden nights could still expose edge cases; add any newly observed phrasing patterns to `tests/test_rules.py`.
+- **No live-socket uvicorn run in this sandbox** (port restrictions from Phase 2); run `.venv/bin/uvicorn app.main:app --port 8000 --workers 1` locally to confirm socket behavior.
 
 ## Run
 
@@ -36,4 +35,4 @@ Tests in [tests/test_delivery.py](tests/test_delivery.py) cover: `4` before `3` 
 .venv/bin/python -m pytest -q
 ```
 
-**Next authorized action:** team review of Phase 3. Phase 4 (rule compiler and evaluation) starts only on the leader's instruction.
+**Next authorized action:** team review of Phase 4. Phase 5 (facts and historical features) starts only on the leader's instruction.

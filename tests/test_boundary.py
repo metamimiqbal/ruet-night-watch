@@ -11,7 +11,8 @@ TS = "2026-12-10T22:30:00+06:00"
 CUSTOMER = {"id": "C-1", "segment": "SALARIED", "age_band": "26-35", "account_age_days": 100,
             "last_active_days": 1, "avg_monthly_out": 30000, "home_geo": "Rajshahi"}
 RULES = {"version": "R-1", "default": {"decision": "APPROVE", "reason": "NONE"},
-         "rules": [{"id": "R-1", "priority": 10, "enabled": True, "text": "anything"}]}
+         "rules": [{"id": "R-1", "priority": 10, "enabled": True,
+                    "text": "If the amount is 50000 Taka or more, hold it for the analysts as an account takeover, and keep checking the rest."}]}
 START = {"session_id": "S-1", "seq": 1, "type": "SESSION_START", "ts": TS, "received_at": TS,
          "config": {"night_start": TS, "night_end": "2026-12-11T04:00:00+06:00",
                     "hold_capacity_per_hour": 5, "gap_timeout_ms": 1500,
@@ -104,7 +105,7 @@ def test_malformed_or_non_object(c, body):
 def test_every_non_start_type_validates_after_start(c, typ):
     start(c)
     r = post(c, VALID[typ])
-    if typ in coordinator.PURE_ACK_TYPES:
+    if typ in coordinator.PURE_ACK_TYPES or typ == "RULES_UPDATE":
         assert (r.status_code, r.json()) == (200, ACK)
     else:
         assert r.status_code == 501  # passed validation; behavior is a later phase

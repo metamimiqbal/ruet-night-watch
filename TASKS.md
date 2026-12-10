@@ -2,7 +2,7 @@
 
 ## Current Sprint
 
-Phase 3 (ordering, gap deadlines, atomic SQLite persistence, and replay) is at review; Phase 4 awaits the leader. Suggested team assignments below give each area a point of contact until the team confirms availability. Tamim owns integration and the final form.
+Phase 4 (rule compiler, typed evaluator, and start/update rule installation) is at review; Phase 5 awaits the leader. Suggested team assignments below give each area a point of contact until the team confirms availability. Tamim owns integration and the final form.
 
 | Owner | Area | Acceptance evidence in later phases |
 | --- | --- | --- |
@@ -21,4 +21,6 @@ Phase 3 (ordering, gap deadlines, atomic SQLite persistence, and replay) is at r
 - [x] Phase 2 reviewed; Phase 3 started on instruction.
 - [x] Phase 3: per-session ordering, monotonic gap timer, multi-slot skip/`STALE_SEQ`, pending coalescing, `PAYLOAD_MISMATCH`, atomic SQLite persistence, and restart replay ([docs/delivery.md](docs/delivery.md)). 120 pytest checks pass (`tests/test_boundary.py` + `tests/test_delivery.py` via `ASGITransport`).
 - [ ] Phase 3 follow-up: confirm local socket run with `uvicorn app.main:app --port 8000 --workers 1` outside the sandbox.
-- [ ] Review Phase 3 with the leader. Begin Phase 4 only on instruction.
+- [x] Phase 3 reviewed; Phase 4 started on instruction.
+- [x] Phase 4: deterministic rule compiler, typed condition evaluator, priority/ID ordering, stop behavior, `SESSION_START`/`RULES_UPDATE` compilation and 422 handling, provisional multi-match policy isolated in `resolve_matches` ([docs/rules.md](docs/rules.md)). 131 pytest checks pass.
+- [ ] Review Phase 4 with the leader. Begin Phase 5 only on instruction.

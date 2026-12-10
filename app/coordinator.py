@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from . import store
+from . import rules, store
 from .validation import MONEY_TYPES, UNKNOWN_ACCOUNT, UNKNOWN_SESSION, ApiError
 
 ACK = {"decision": "ACK", "reason_codes": ["NONE"], "matched_rules": [], "actions": []}
@@ -67,6 +67,7 @@ class SessionCoordinator:
         self.accounts: dict[str, int] = {}
         self.deliveries: dict[int, store.DeliveryRecord] = {}
         self.skipped_ranges: list[tuple[int, int]] = []
+        self.compiled_rules: dict[str, Any] = {}
 
         self.pending: dict[int, PendingSlot] = {}
         self.gap_deadline: float | None = None
@@ -87,6 +88,7 @@ class SessionCoordinator:
         self.accounts = snap.accounts
         self.deliveries = snap.deliveries
         self.skipped_ranges = snap.skipped_ranges
+        self.compiled_rules = snap.compiled_rules
         self.loaded = True
 
     async def handle_start(self, event: dict[str, Any], canon: str) -> tuple[int, dict[str, Any]]:
@@ -102,8 +104,15 @@ class SessionCoordinator:
                         return rec.status_code, rec.body
                     raise ApiError("PAYLOAD_MISMATCH", 409)
 
+                try:
+                    compiled = rules.compile_ruleset(event["config"]["rules"])
+                    status_code, body = 200, ACK
+                except rules.CompileError:
+                    compiled = rules.empty_ruleset(event["config"]["rules"])
+                    status_code, body = 422, {"error": "COMPILATION_FAILED"}
+
                 snap = await self.manager.db_run(
-                    store.commit_session_start, event, canon, 200, ACK
+                    store.commit_session_start, event, canon, status_code, body, compiled
                 )
                 self.gap_timeout_ms = snap.gap_timeout_ms
                 self.next_seq = snap.next_seq
@@ -111,8 +120,9 @@ class SessionCoordinator:
                 self.accounts = snap.accounts
                 self.deliveries = snap.deliveries
                 self.skipped_ranges = snap.skipped_ranges
+                self.compiled_rules = snap.compiled_rules
                 self.loaded = True
-                return 200, ACK
+                return status_code, body
         finally:
             self._active_callers -= 1
 
@@ -240,12 +250,33 @@ class SessionCoordinator:
                     self._sync_gap_timer()
                     return
 
+                new_compiled: dict[str, Any] | None = None
+                step_processor = self.manager.processor
+                if slot.etype == "RULES_UPDATE" and step_processor is default_processor:
+                    # Compile outside the SQLite write transaction (ARCHITECTURE.md).
+                    try:
+                        new_compiled = rules.compile_ruleset(slot.event["rules"])
+                    except rules.CompileError:
+                        def _failed_update(
+                            _conn: sqlite3.Connection, _ev: dict[str, Any]
+                        ) -> tuple[int, dict[str, Any], bool]:
+                            return 422, {"error": "COMPILATION_FAILED"}, True
+                        step_processor = _failed_update
+                    else:
+                        compiled_to_save = new_compiled
+                        def _apply_update(
+                            conn: sqlite3.Connection, ev: dict[str, Any]
+                        ) -> tuple[int, dict[str, Any], bool]:
+                            store.update_session_rules(conn, ev["session_id"], compiled_to_save)
+                            return 200, ACK, True
+                        step_processor = _apply_update
+
                 try:
                     status_code, body, committed = await self.manager.db_run(
                         store.commit_event_step,
                         slot.event,
                         slot.canon,
-                        self.manager.processor,
+                        step_processor,
                     )
                 except BaseException as exc:
                     self.pending.pop(slot.seq, None)
@@ -261,6 +292,8 @@ class SessionCoordinator:
                         body=body,
                     )
                     self.next_seq = slot.seq + 1
+                    if new_compiled is not None:
+                        self.compiled_rules = new_compiled
                     if slot.etype == "SESSION_END":
                         self.closed = True
                 slot.status_code = status_code

@@ -27,7 +27,12 @@ CUSTOMER = {
 RULES = {
     "version": "R-1",
     "default": {"decision": "APPROVE", "reason": "NONE"},
-    "rules": [{"id": "R-1", "priority": 10, "enabled": True, "text": "anything"}],
+    "rules": [{
+        "id": "R-1",
+        "priority": 10,
+        "enabled": True,
+        "text": "If the amount is 50000 Taka or more, hold it for the analysts as an account takeover, and keep checking the rest.",
+    }],
 }
 
 

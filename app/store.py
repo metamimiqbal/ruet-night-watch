@@ -80,6 +80,7 @@ class SessionSnapshot:
     accounts: dict[str, int]
     deliveries: dict[int, DeliveryRecord]
     skipped_ranges: list[tuple[int, int]]
+    compiled_rules: dict[str, Any]
 
 
 def open_db(path: str) -> sqlite3.Connection:
@@ -106,12 +107,12 @@ def _in_tx(conn: sqlite3.Connection, fn: Callable[[], Any]) -> Any:
 
 def load_session(conn: sqlite3.Connection, session_id: str) -> SessionSnapshot | None:
     row = conn.execute(
-        "SELECT gap_timeout_ms, next_seq, closed FROM sessions WHERE session_id = ?",
+        "SELECT gap_timeout_ms, next_seq, closed, rules_json FROM sessions WHERE session_id = ?",
         (session_id,),
     ).fetchone()
     if row is None:
         return None
-    gap_timeout_ms, next_seq, closed = row
+    gap_timeout_ms, next_seq, closed, rules_json = row
 
     accounts = {
         acct_id: bal
@@ -151,6 +152,7 @@ def load_session(conn: sqlite3.Connection, session_id: str) -> SessionSnapshot |
         accounts=accounts,
         deliveries=deliveries,
         skipped_ranges=skipped_ranges,
+        compiled_rules=json.loads(rules_json),
     )
 
 
@@ -160,13 +162,14 @@ def commit_session_start(
     payload_canon: str,
     status_code: int,
     body: dict[str, Any],
+    compiled_rules: dict[str, Any],
 ) -> SessionSnapshot:
     sid = event["session_id"]
     cfg = event["config"]
     resp_json = json.dumps(body, separators=(",", ":"), ensure_ascii=False)
     event_json = json.dumps(event, separators=(",", ":"), ensure_ascii=False)
     cfg_json = json.dumps(cfg, separators=(",", ":"), ensure_ascii=False)
-    rules_json = json.dumps(cfg["rules"], separators=(",", ":"), ensure_ascii=False)
+    rules_json = json.dumps(compiled_rules, separators=(",", ":"), ensure_ascii=False)
 
     def _work() -> SessionSnapshot:
         conn.execute(
@@ -219,9 +222,22 @@ def commit_session_start(
             accounts=accounts,
             deliveries={1: DeliveryRecord(payload_canon, status_code, body)},
             skipped_ranges=[],
+            compiled_rules=compiled_rules,
         )
 
     return _in_tx(conn, _work)
+
+
+def update_session_rules(
+    conn: sqlite3.Connection,
+    session_id: str,
+    compiled_rules: dict[str, Any],
+) -> None:
+    rules_json = json.dumps(compiled_rules, separators=(",", ":"), ensure_ascii=False)
+    conn.execute(
+        "UPDATE sessions SET rules_json = ? WHERE session_id = ?",
+        (rules_json, session_id),
+    )
 
 
 def commit_skip_range(
