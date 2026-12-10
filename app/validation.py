@@ -138,9 +138,9 @@ def check_customer(obj: dict) -> None:
     string(c, "id")
     enum(c, "segment", SEGMENTS)
     enum(c, "age_band", AGE_BANDS)
-    integer(c, "account_age_days")
-    integer(c, "last_active_days")
-    integer(c, "avg_monthly_out")
+    integer(c, "account_age_days", 0)
+    integer(c, "last_active_days", 0)
+    integer(c, "avg_monthly_out", 0)
     string(c, "home_geo")
 
 
@@ -211,7 +211,7 @@ def check_config(obj: dict) -> None:
             raise _invalid()
         string(acct, "account_id")
         string(acct, "customer_id")
-        integer(acct, "balance")
+        integer(acct, "balance", 0)
     check_ruleset(_get(cfg, "rules"))
 
 

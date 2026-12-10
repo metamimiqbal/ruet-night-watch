@@ -30,18 +30,18 @@ A parameterized Night 0 variant (`tests/test_verification.py::test_night0_replay
 .venv/bin/python -m pytest -q
 ```
 
-Result: **158 passed** (`0` failed, `0` skipped) in `11.8 s`.
+Result: **180 passed** (`0` failed, `0` skipped) in `11.77 s` (including [tests/test_audit.py](tests/test_audit.py)).
 
 | Dimension | Marks | Test files & verified cases |
 | --- | ---: | --- |
 | Facts & features | 18 | [tests/test_facts.py](tests/test_facts.py): 1-to-1 inventory cross-check (`8` built-ins, `49` features vs `docs/facts.md`), `[t-W*60, t]` exact bounds, Dhaka midnight calendar/hour, missing grouping keys, current-inclusive vs earlier-only, pre-`RULES_UPDATE` + declined history, `stop`/disabled/`event.*` echo rules. |
-| Rule engine | 14 | [tests/test_rules.py](tests/test_rules.py): Night 0 `R-1`/`R-2` trees, unfamiliar paraphrases, 5-level nesting, strict types (`bool != int != str`), NFC lowercase `contains_any`, `(priority, code-point id)` ordering, `stop`, `422` start/update handling, confirmed multi-match winning-decision & reason filtering + provisional repeated-reason check (`TestMultiMatchPolicy`). |
+| Rule engine | 14 | [tests/test_rules.py](tests/test_rules.py), [tests/test_audit.py](tests/test_audit.py): Night 0 `R-1`/`R-2` trees, §2 published-wording paraphrases, 3-branch `either` & colon-subexpression nesting, outcome-verb disambiguation (`hold:`/`holds`), strict types (`bool != int != str`), NFC lowercase `contains_any`, `(priority, code-point id)` ordering, `stop`, `422` start/update handling, confirmed multi-match winning-decision & `NONE`-omission rules (`TestMultiMatchPolicy`). |
 | Concurrency | 12 | [tests/test_verification.py](tests/test_verification.py), [tests/test_delivery.py](tests/test_delivery.py): 30 simultaneous `/decide` requests across 5 sessions with out-of-order arrivals and same-account contention (`balance=1000`, competing `600` withdrawals); exact final balance reconciliation. |
 | Out-of-order handling | 12 | [tests/test_delivery.py](tests/test_delivery.py), [tests/test_verification.py](tests/test_verification.py): `4` before `3`, multi-slot skip (`2–4`), non-resetting deadline under continuing stream, `1500 ms` gap expiry, and late copy `4.05 s` after abandonment returning `409 STALE_SEQ`. |
 | Consequences (Taka) | 12 | [tests/test_verification.py](tests/test_verification.py): branched night where `HOLD` → `ANALYST_VERDICT` (`FRAUD`) marks `counterparty.confirmed_fraud`, causing follow-up transfer from another account to `DECLINE` + `FREEZE` and subsequent attempt to fail `ACCOUNT_FROZEN` (`40,000` Taka saved). |
 | Ledger | 10 | [tests/test_ledger.py](tests/test_ledger.py): incoming credits to frozen accounts, frozen vs funds precedence, `APPROVE`/`HOLD`/`DECLINE` settlement, `INTERNAL` immediate vs `HOLD -> LEGIT`/`FRAUD` credits, Dhaka hourly hold capacity + midnight rollover, repeated/invalid verdicts. |
 | Idempotency | 9 | [tests/test_delivery.py](tests/test_delivery.py), [tests/test_verification.py](tests/test_verification.py): in-flight coalescing, client cancel safety, `received_at`-insensitive duplicate replay across `SESSION_START`, pending, completed money, `RULES_UPDATE`, and `SESSION_END`, plus exact historical replay of `HOLD` (`balance_after`, `facts`, `explanation`) and `422` after restart. |
-| Validation | 7 | [tests/test_boundary.py](tests/test_boundary.py): all 15 event types, `MALFORMED_JSON`, `MISSING_FIELD` (including `first_seen` absent vs null), `INVALID_FIELD`, `UNKNOWN_TYPE`, `UNKNOWN_SESSION`, `UNKNOWN_ACCOUNT` (incl. `INTERNAL` dest), `409` mismatch/stale, corrected delivery at same `seq`. |
+| Validation | 7 | [tests/test_boundary.py](tests/test_boundary.py), [tests/test_audit.py](tests/test_audit.py): all 15 event types, `MALFORMED_JSON`, `MISSING_FIELD` (including `first_seen` absent vs null), `INVALID_FIELD` (including negative customer day/monthly integers and negative opening balances), `UNKNOWN_TYPE`, `UNKNOWN_SESSION`, `UNKNOWN_ACCOUNT` (incl. `INTERNAL` dest), `409` mismatch/stale, corrected delivery at same `seq`. |
 | Isolation | 6 | [tests/test_verification.py](tests/test_verification.py): overlapping concurrent sessions reusing identical `account_id`, `customer.id`, `device_id`, `counterparty.account_id`, rule IDs, and `seq`s with distinct balances, freezes, and replays. |
 
 ## Measured HTTP Timings & Restart Recovery

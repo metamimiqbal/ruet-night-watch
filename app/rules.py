@@ -159,10 +159,13 @@ def _protect(text: str, ctx: _Ctx) -> str:
     s = re.sub(r"\bfor\s+(?:the\s+)?(?:bank'?s?\s+)?analysts?(?:'\s*review|\s+to\s+review)?", " ", s, flags=re.I)
     s = re.sub(r",?\s*\bboth\s+ends(?:\s+of\s+the\s+window)?\s+included\b\s*,?", " bothends ", s, flags=re.I)
     s = re.sub(r"\bboth\s+ends\b", "bothends", s, flags=re.I)
+    s = re.sub(r",?\s*\brounded\s+down\b\s*,?", " ", s, flags=re.I)
+    s = re.sub(r",?\s*\bwhen\s+this\s+event\s+happened\b\s*,?", " ", s, flags=re.I)
+    s = re.sub(r"\bcity\s+or\s+district\b", "cityordistrict", s, flags=re.I)
     s = re.sub(
-        r",?\s*\b(?:including\s+(?:this|the\s+current|the\s+present)|counting\s+(?:this|the\s+current)|"
-        r"(?:with\s+)?(?:this|the\s+current)\s+(?:one|event|transfer|payment|cash[\s-]?out|card\s+payment|bill\s+payment)\s+(?:included|too|also\s+counts?|counts\s+too|counts))"
-        r"(?:\s+(?:one|event|transfer|payment|cash[\s-]?out|card\s+payment|bill\s+payment))?\b\s*,?",
+        r",?\s*(?:\b(?:where|and|with)\s+)?\b(?:(?:the\s+current|this)\s+(?:one|event|transfer|payment|cash[\s-]?out|card\s+payment|bill\s+payment)\s+"
+        r"(?:included|too|also\s+counts?(?:\s+if\s+it\s+qualifies)?|counts\s+too|counts(?:\s+if\s+it\s+qualifies)?)|"
+        r"(?:including|counting)\s+(?:this|the\s+current|the\s+present)(?:\s+(?:one|event|transfer|payment|cash[\s-]?out|card\s+payment|bill\s+payment))?)\s*,?",
         " incself ",
         s,
         flags=re.I,
@@ -241,11 +244,40 @@ _FILLER_RE = re.compile(
 )
 
 
+def _pick_decision_match(s: str, decisions: list[re.Match]) -> re.Match:
+    if len(decisions) == 1:
+        return decisions[0]
+
+    def _score(m: re.Match) -> int:
+        sc = 0
+        matched = m.group(0).lower()
+        after = s[m.end():].lstrip()
+        before = s[: m.start()].rstrip()
+        # "these hold:" or "account holds" inside a condition is not an outcome verb
+        if after.startswith(":"):
+            sc -= 10
+        if re.fullmatch(r"holds|approved|declined|held", matched):
+            sc -= 4
+        if re.search(r"\b(?:it|this|that|the\s+(?:event|payment|transaction|transfer))$", matched):
+            sc += 5
+        if re.match(
+            r"^(?:as\b|with\s+no\s+fraud\s+reason\b|and\s+(?:freeze|don't|do\s+not|keep|continue)\b|,\s*(?:freeze|and)\b)",
+            after,
+            re.I,
+        ):
+            sc += 6
+        if not before or re.search(r"(?:\bthen|,|\.)\s*$", before, re.I):
+            sc += 3
+        return sc
+
+    return max(decisions, key=_score)
+
+
 def _split_outcome(s: str) -> tuple[dict[str, Any], str]:
     decisions = list(_DECISION_RE.finditer(s))
     if not decisions:
         raise CompileError("no decision")
-    m = decisions[0]
+    m = _pick_decision_match(s, decisions)
     decision = "APPROVE" if m.group("a") else ("HOLD" if m.group("h") else "DECLINE")
     s = s[: m.start()] + " " + s[m.end():]
 
@@ -282,8 +314,8 @@ def _split_outcome(s: str) -> tuple[dict[str, Any], str]:
 
 
 _LEAD_RE = re.compile(
-    r"^(?:\s|,|;|:|-|\b(?:and|then|also|so|but|if|when|whenever|where|only\s+if|only\s+when|in\s+case|provided\s+that|"
-    r"should|this\s+applies\s+(?:when|if)|do\s+(?:this|so)\s+(?:when|if)|it\s+applies\s+(?:when|if))\b)+",
+    r"^(?:\s|,|;|:|-|\b(?:and|then|also|so|but|if|when|whenever|only\s+if|only\s+when|in\s+case|provided\s+that|"
+    r"where(?!\s+(?:this|the|it)\b)|should|this\s+applies\s+(?:when|if)|do\s+(?:this|so)\s+(?:when|if)|it\s+applies\s+(?:when|if))\b)+",
     re.I,
 )
 _TRAIL_RE = re.compile(r"(?:\s|,|;|:|-|\.|\b(?:and|then|also|so)\b)+$", re.I)
@@ -384,15 +416,17 @@ class _Parser:
         if tok == "either":
             self.i += 1
             parts = [self.parse_term()]
-            while self._peek() == "or" or (self._peek() == "," and self._peek(1) == "or"):
+            while self._has_upcoming_or():
                 self._read_connector()
                 parts.append(self.parse_term())
             return {"any": parts}
         group = self._list_intro()
         if group is not None:
-            kind = group
+            kind, limit = group
             items = [self.parse_term()]
-            while self.i < len(self.t):
+            while self.i < len(self.t) and (limit is None or len(items) < limit):
+                if self._next_conn_breaks_group(kind):
+                    break
                 if self._read_connector() is None or self.i >= len(self.t):
                     break
                 items.append(self.parse_term())
@@ -401,7 +435,50 @@ class _Parser:
             return {kind: items}
         return self._leaf()
 
-    def _list_intro(self) -> str | None:
+    def _has_upcoming_or(self) -> bool:
+        if self._peek() == "or" or (self._peek() == "," and self._peek(1) == "or"):
+            return True
+        if self._peek() != ",":
+            return False
+        # Support "either A, B, or C": scan ahead before ';' for a matching 'or' before any 'and'.
+        for k in range(1, len(self.t) - self.i):
+            w = self._peek(k)
+            if w == ";":
+                return False
+            if w == "or":
+                return True
+            if w in ("and", "but", "plus"):
+                return False
+        return False
+
+    def _next_conn_breaks_group(self, kind: str) -> bool:
+        # Look at the upcoming connector sequence without consuming it.
+        k = 0
+        saw_semi = False
+        explicit = None
+        while self._peek(k) in _CONNECTORS:
+            tok = self._peek(k)
+            if tok == ";":
+                saw_semi = True
+            elif tok in ("and", "but", "plus"):
+                explicit = "and"
+            elif tok == "or":
+                explicit = "or"
+            k += 1
+        if k == 0:
+            return True
+        if kind == "all" and explicit == "or":
+            return True
+        if kind in ("any", "none") and explicit == "and":
+            return True
+        if saw_semi and explicit is not None and (
+            (kind == "all" and explicit != "and") or (kind in ("any", "none") and explicit != "or")
+        ):
+            return True
+        return False
+
+    def _list_intro(self) -> tuple[str, int | None] | None:
+        _COUNTS = {"two": 2, "2": 2, "three": 3, "3": 3, "four": 4, "4": 4, "five": 5, "5": 5}
         for k in range(1, 16):
             tok = self._peek(k)
             if tok is None or tok in ("and", "or", ",", ";"):
@@ -411,11 +488,15 @@ class _Parser:
                 if not re.search(r"\b(?:things|conditions|of\s+these|the\s+following|following)\b", intro):
                     return None
                 self.i += k + 1
+                limit = None
+                cm = re.search(r"\b(two|three|four|five|[2-5])\s+(?:things|conditions)\b", intro)
+                if cm:
+                    limit = _COUNTS[cm.group(1)]
                 if re.search(r"\bnone\b", intro):
-                    return "none"
+                    return "none", limit
                 if re.search(r"\b(?:any|at\s+least\s+one|one\s+or\s+more|either)\b", intro):
-                    return "any"
-                return "all"
+                    return "any", limit
+                return "all", limit
         return None
 
     def _leaf(self) -> dict:
@@ -518,9 +599,16 @@ def _unknown(text: str) -> str:
 def _feature(t: str, window: int | None, inc: bool) -> str | None:
     """Return a feature/builtin keyword for history-style phrases, or None."""
     kinds = _kinds_in(t)
-    failed = _has(t, r"\bfail\w*|\bunsuccessful")
+    failed = _has(
+        t,
+        r"\bfail\w*|\bunsuccessful|\bnot\s+successful|\bdid\s*n[o']t\s+(?:succeed|work)|"
+        r"\b(?:success|succeeded|worked)\s+(?:equals?|is|was)\s+false\b",
+    )
     # ---- minutes since ...
-    if window is None and (_has(t, r"\bminutes?\s+(?:ago|since|have\s+passed|had\s+passed|passed|elapsed|earlier)\b|\bhow\s+(?:many\s+minutes|long\s+ago)\b|\bminutes\s+(?:from|after)\b")):
+    if window is None and (
+        _has(t, r"\bminutes?\b.*\b(?:ago|since|from|have\s+passed|had\s+passed|passed|elapsed|earlier)\b")
+        or _has(t, r"\bhow\s+(?:many\s+minutes|long\s+ago)\b")
+    ):
         if _has(t, r"\bsim\b"):
             return "f.mins_since_sim_swap"
         if _has(t, r"\bbeneficiary\b|\b(?:added|saved)\s+(?:this|the)\s+payee\b|\bsaved\s+as\s+a\s+payee\b"):
@@ -565,7 +653,11 @@ def _feature(t: str, window: int | None, inc: bool) -> str | None:
     if _has(t, r"\b(?:total|sum|combined|added\s+up|add\s+up|altogether|in\s+all)\b"):
         if "LOGIN" in kinds and "TRANSFER" in kinds:
             return "f.cust_amt_60m" if window == 60 else None
-        if _has(t, r"\bnever\s+paid|\bnew\s+payees?\b|\bpayees?\s+(?:they|the\s+customer|this\s+customer)\s+(?:had|has)\s+never|\bfirst\s+time\b"):
+        if _has(
+            t,
+            r"\bnever\s+paid|\bnew\s+payees?\b|\bpayees?\s+(?:they|the\s+customer|this\s+customer)\s+(?:had|has)\s+never|"
+            r"\bfirst\s+time\b|\bfirst[\s_-]*(?:seen|paid)\b.*\b(?:missingornull|null|missing)\b",
+        ):
             return "f.out_new_sum_90m" if window == 90 else None
         if kinds >= OUT4:
             if window == 30 and inc:
@@ -614,6 +706,16 @@ def _feature(t: str, window: int | None, inc: bool) -> str | None:
 
 def _event_or_builtin(t: str, has_value: bool) -> str | None:
     """Current-event fields and built-in facts."""
+    if _has(t, r"\bkind\s+of\s+event\b|\bevent\s+type\b|\btype\s+of\s+event\b"):
+        return "event.type"
+    if _has(
+        t,
+        r"^(?:it|this|the\s+(?:current\s+)?event)(?:'s|\s+is(?:\s+not|\s+something\s+other\s+than)?|\s+isn't|\s+was(?:\s+not)?)\s+"
+        r"(?:an?\s+)?(?:login|device\s+change|sim\s+swap|password\s+reset|beneficiary\s+add|transfer|"
+        r"mfs\s+cash[\s-]?out|cash[\s-]?out|card\s+payment|card\s+transaction|bill\s+payment|"
+        r"salary\s+credit|incoming\s+remittance|remittance|analyst\s+verdict)\s*$",
+    ):
+        return "event.type"
     if _has(t, r"\bnever\s+paid|\bnot\s+paid\s+before|\bhasn't\s+paid|\bnew\s+payee\b|\bpayee\s+is\s+new\b|\bpayee\b.*\bis\s+new\b|\bfirst\s+time\b.*\bpa(?:y|id)"):
         return "counterparty.is_new"
     if _has(t, r"\bconfirmed\b") and _has(t, r"\bfraud"):
@@ -626,9 +728,10 @@ def _event_or_builtin(t: str, has_value: bool) -> str | None:
         return "account.balance"
     if _has(t, r"\bhour\b|\bo'clock\b|\bclock\b"):
         return "txn.hour"
-    home = _has(t, r"\b(?:usual|home)\s+(?:city|district|place|town|area|geo|location)|\bhome\b")
+    home = _has(t, r"\b(?:usual|home)\s+(?:city|district|cityordistrict|place|town|area|geo|location)|\bhome\b")
     where = _has(t, r"\bwhere\b|\bmade\s+(?:from|in)\b|\bplace\b|\blocation\b|\bcity\s+it\s+was\b|\bwas\s+made\b|\bfrom\s+(?:the\s+)?customer's\b")
-    if home and (where or not has_value):
+    has_quote = _has(t, r"\bqv\d+\b")
+    if home and (where or (not has_value and not has_quote)):
         return "txn.geo_is_home"
     if home:
         return "event.customer.home_geo"
@@ -689,13 +792,13 @@ def _event_or_builtin(t: str, has_value: bool) -> str | None:
         return "event.device_id"
     if _has(t, r"\blog(?:in|ged)?\b|\bsign(?:ed)?\s+in\b") and _has(t, r"\b(?:succe\w*|worked|work|fail\w*|true|false)\b"):
         return "event.success"
-    if _has(t, r"\bwhere\b|\bplace\b|\blocation\b|\bcity\b|\bdistrict\b|\bmade\s+(?:from|in)\b"):
+    if _has(t, r"\bwhere\b|\bplace\b|\blocation\b|\bcity\b|\bdistrict\b|\bcityordistrict\b|\bwas\s+made\b|\bmade\s+(?:from|in)\b"):
         return "event.geo"
     if _has(t, r"\bamount\b|\btaka\b|\bfor\s+-?\d+\b"):
         return "event.amount"
     if _has(t, r"\bown\s+account\b|\baccount\s+(?:id|number)\b|\bthe\s+account\s+is\b"):
         return "event.account_id"
-    if _has(t, r"\bkind\s+of\s+event\b|\bevent\s+type\b|\btype\s+of\s+event\b|^(?:it|this|the\s+(?:current\s+)?event)(?:'s|\s+is|\s+was)\s+(?:a|an)\b"):
+    if _has(t, r"^(?:it|this|the\s+(?:current\s+)?event)(?:'s|\s+is|\s+was)\s+(?:a|an)\b"):
         return "event.type"
     if _has(t, r"\bcustomer\b") and has_value:
         for rx, _ in _SEGMENTS:
@@ -777,11 +880,15 @@ def interpret_leaf(raw: str, ctx: _Ctx) -> dict:
     if fact is None:
         fact = _unknown(text)
 
-    # feature filters that look like thresholds (Rule Language §2: 10000 and 100)
+    # feature filters that look like thresholds or inner predicates (Rule Language §2)
     if fact == "f.dev_big_60m":
         body = re.sub(r"(?:at\s+least\s+10000|10000(?:\s+[a-z']+){0,2}?\s+ormore)", " ", body, count=1, flags=re.I)
     if fact == "f.small_card_10m":
         body = re.sub(r"(?:(?:at\s+most|no\s+more\s+than)\s+100|100(?:\s+[a-z']+){0,2}?\s+orless)\b", " ", body, count=1, flags=re.I)
+    if fact == "f.out_new_sum_90m":
+        body = re.sub(r"\bwhose\b[^,;]*?\b(?:missingornull|is\s+missing|is\s+null)\b", " ", body, count=1, flags=re.I)
+    if fact in ("f.dev_fail_30m", "f.failed_25m", "f.mins_since_fail", "f.mins_since_login") or fact.startswith("f.failed_logins_"):
+        body = re.sub(r"\bwhose\b[^,;]*?\b(?:success|succeeded|worked)\s+(?:equals?|is|was)\s+(?:true|false)\b", " ", body, count=1, flags=re.I)
 
     # ---- operator and value
     if lm:

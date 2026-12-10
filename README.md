@@ -2,7 +2,7 @@
 
 Night Watch is a synchronous HTTP fraud-decision and bank-ledger API for simulated banking nights. Given concurrent, out-of-order, and retried streams of banking events across isolated sessions, the service reconstructs each session's exact sequence, compiles spoken-English fraud policies deterministically, computes historical facts from session history, and settles balances, holds, freezes, and analyst verdicts atomically.
 
-> **Release status:** Implementation and local in-process verification (`158` pytest checks + Night 0 ASGI replay) are complete. Public HTTPS deployment URL, external live-socket verification, and the explanation video link will be added in a later release update before submission lock.
+> **Release status:** Implementation, final pre-lock audit, and local in-process verification (`180` pytest checks + Night 0 ASGI replay) are complete. Public HTTPS deployment URL, external live-socket verification, and the explanation video link will be added in a later release update before submission lock.
 
 ## API Overview
 
@@ -57,7 +57,7 @@ Requires Python 3.12+ (tested on Python 3.14.5) and dependencies from [requireme
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 
-# 2. Run the full verification suite (158 checks across all 9 scoring dimensions)
+# 2. Run the full verification suite (180 checks across all 9 scoring dimensions)
 .venv/bin/python -m pytest -q
 
 # 3. Replay Night 0 in-process over ASGI HTTP (seq 4 sent 30 ms before seq 3)
@@ -71,7 +71,7 @@ NIGHT_WATCH_DB=night_watch.db .venv/bin/uvicorn app.main:app --host 0.0.0.0 --po
 ```
 
 Verified local results (in-process `TestClient` / `httpx.ASGITransport` with SQLite WAL):
-- `.venv/bin/python -m pytest -q`: **158 passed** (`0` failed, `0` skipped) covering validation, delivery ordering, rule compilation/evaluation, all 57 non-event facts, ledger settlement, 30-request concurrency burst, `1500 ms` gap expiry + `4.05 s` late `STALE_SEQ`, session isolation, and `NIGHT_WATCH_DB` restart recovery.
+- `.venv/bin/python -m pytest -q`: **180 passed** (`0` failed, `0` skipped) covering validation, delivery ordering, rule compilation/evaluation, all 57 non-event facts, ledger settlement, 30-request concurrency burst, `1500 ms` gap expiry + `4.05 s` late `STALE_SEQ`, session isolation, and `NIGHT_WATCH_DB` restart recovery.
 - `.venv/bin/python -m scripts.replay_night0`: **Night P-03 OK** across all 7 deliveries (`GET /health` `< 1 ms`, `seq 4` waking on `seq 3` in `~32 ms`, `seq 6` `HOLD` with `balance_after=65000` and all 4 expected `facts`).
 - Slowest measured `/decide` call (including a full `1500 ms` gap wait): `1503.07 ms` (within the `8,000 ms` per-request limit). See [TESTING.md](TESTING.md) for full timings and per-dimension coverage.
 - Note: live-socket replay (`--base-url`) is intended for a local host or deployed server outside the restricted build sandbox.
@@ -94,11 +94,11 @@ Verified local results (in-process `TestClient` / `httpx.ASGITransport` with SQL
 Per contest rules:
 - **Assistants used:** Google Antigravity (using Gemini and Claude models) assisted with phased planning, drafting Python modules, writing tests, and documentation.
 - **Runtime behavior:** The Night Watch service itself is **100% deterministic Python** and makes no LLM or external API calls at runtime.
-- **Team verification:** Every phase was checked against the official Problem Statement and Rule Language PDFs, validated with `158` automated pytest checks across all 9 scoring dimensions plus [scripts/replay_night0.py](scripts/replay_night0.py) and unfamiliar rule paraphrases, and reviewed via `git diff` prior to each phase commit.
+- **Team verification:** Every phase was checked against the official Problem Statement and Rule Language PDFs, validated with `180` automated pytest checks across all 9 scoring dimensions plus [scripts/replay_night0.py](scripts/replay_night0.py) and unfamiliar rule paraphrases, and reviewed via `git diff` prior to each phase commit.
 
 ## Known Limitations
 
-- **Deployment, live-socket checks, and video pending:** Local HTTP testing in this environment ran in-process via `TestClient` and `httpx.ASGITransport` because the build sandbox restricts local HTTP ports. External HTTPS `/health` readiness, cold-start latency, persistent disk (`/var/data`) restart behavior, `--base-url` live replay, and the explanation video remain pending until Phase 8 deployment and submission.
+- **Deployment, live-socket checks, and storage persistence:** Local HTTP testing in this environment ran in-process via `TestClient` and `httpx.ASGITransport` because the build sandbox restricts local HTTP ports. External HTTPS `/health` readiness, cold-start latency, `--base-url` live replay, and the explanation video remain pending until Phase 8 deployment and submission. On Render Free tier, container restarts wipe ephemeral local disk (`night_watch.db`), losing committed sessions across spins/restarts; retaining SQLite state across restarts requires attaching a persistent disk (e.g. Render Starter `/var/data` with `NIGHT_WATCH_DB=/var/data/night_watch.db`).
 - **Single-worker deployment constraint:** Per-session pending queues and monotonic gap timers live in process memory; the service must run with `--workers 1` and a single replica attached to its SQLite volume.
 - **Repeated-reason deduplication detail:** Strictest-decision multi-match (`DECLINE > HOLD > APPROVE`), winning-decision `reason_codes` filtering (`matched_rules` keeping all matched rules), and omitting `NONE` when multiple winning reasons exist are confirmed by the organizer; only whether repeated non-`NONE` reasons among winning-decision rules are deduplicated remains unsettled, and is provisionally deduplicated on first occurrence in `app/rules.py::resolve_matches` and pinned by [tests/test_rules.py](tests/test_rules.py) (`TestMultiMatchPolicy`).
 - **Natural-language rule surface:** The deterministic rule compiler is verified against Night 0 and tested paraphrases across all §2 keywords, but unforeseen phrasing variants in hidden rulesets remain an inherent parsing risk.

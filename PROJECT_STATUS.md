@@ -18,7 +18,7 @@
 
 | Command | Result |
 | --- | --- |
-| `.venv/bin/python -m pytest -q` | 158 passed (`0` failed, `0` skipped) |
+| `.venv/bin/python -m pytest -q` | 180 passed (`0` failed, `0` skipped; `11.77 s`) |
 | `.venv/bin/python -m scripts.replay_night0` | `Night P-03 OK \| health=0.70 ms \| max_decide=31.73 ms` |
 | Latency benchmark script (`TESTING.md`) | `health=0.51ms 10rule_start=8.66ms burst30_max=8.26ms gap1500=1503.07ms` |
 
@@ -35,7 +35,8 @@
   - `.venv/bin/uvicorn --version` → `Running uvicorn 0.56.0 with CPython 3.14.5 on Darwin`
   - `.venv/bin/python -c "import uvicorn; from app.main import app; assert app is not None; print('ASGI entry point OK')"` → `ASGI entry point OK`
   - `.venv/bin/pip check` → `No broken requirements found.`
-  - `.venv/bin/python -m pytest -q` → `155 passed, 1 warning in 11.69s`
+  - `.venv/bin/python -m pytest -q` → `180 passed, 1 warning in 11.77s`
+- **Final pre-lock audit fixes applied:** resolved spoken-rule compiler edge cases found by independent §1/§2 probes (`hold:`/`holds` verb disambiguation, comma-delimited `"where the current event also counts if it qualifies"`, `"city or district"` noun-phrase protection, leading `"where this event was made"`, `"success equals/is false"` login filters, non-adjacent `"minutes ... from/since"`, `"first-paid date is missing or null"` in `f.out_new_sum_90m`, `event.type` phrasing precedence, 3-branch `either A, B, or C`, and colon-grouped sub-expressions `either all of these: ... or ...` / `any one of these: ...; and ...`) plus `minimum=0` validation on `account_age_days`, `last_active_days`, `avg_monthly_out`, and opening `accounts[].balance` ([tests/test_audit.py](tests/test_audit.py)).
   - `.venv/bin/python -m scripts.replay_night0` → `Night P-03 OK | health=0.68 ms | max_decide=31.74 ms`
 - **Still pending (not started):** live-socket uvicorn / external HTTPS URL check (`--base-url`), persistent-disk Render deployment, explanation video link, and organizer form submission.
 
