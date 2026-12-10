@@ -2,7 +2,7 @@
 
 ## Current Sprint
 
-Phase 5 (complete fact and historical feature resolution) is at review; Phase 6 awaits the leader. Suggested team assignments below give each area a point of contact until the team confirms availability. Tamim owns integration and the final form.
+Phase 6 (bank ledger, holds, freezes, hourly capacity, and analyst verdicts) is at review; Phase 7 awaits the leader. Suggested team assignments below give each area a point of contact until the team confirms availability. Tamim owns integration and the final form.
 
 | Owner | Area | Acceptance evidence in later phases |
 | --- | --- | --- |
@@ -25,4 +25,6 @@ Phase 5 (complete fact and historical feature resolution) is at review; Phase 6 
 - [x] Phase 4: deterministic rule compiler, typed condition evaluator, priority/ID ordering, stop behavior, `SESSION_START`/`RULES_UPDATE` compilation and 422 handling, provisional multi-match policy isolated in `resolve_matches` ([docs/rules.md](docs/rules.md)). 131 pytest checks pass.
 - [x] Phase 4 reviewed; Phase 5 started on instruction.
 - [x] Phase 5: full keyword inventory ([docs/facts.md](docs/facts.md)), `FactResolver` across all 8 built-ins and 49 features ([app/facts.py](app/facts.py)), `store.load_history` preserving pre-update and declined events, Night 0 seq 6 facts + boundary/missing-key/inclusive tests ([tests/test_facts.py](tests/test_facts.py)). 141 pytest checks pass.
-- [ ] Review Phase 5 with the leader. Begin Phase 6 only on instruction.
+- [x] Phase 5 reviewed; Phase 6 started on instruction.
+- [x] Phase 6: full §10 pipeline ([app/ledger.py](app/ledger.py)), durable `holds`/`hourly_hold_usage`/`confirmed_fraud_payees` ([app/store.py](app/store.py)), all 15 event types live ([app/coordinator.py](app/coordinator.py)), [docs/ledger.md](docs/ledger.md), and full Night 0 + ledger/concurrency/verdict tests ([tests/test_ledger.py](tests/test_ledger.py)). 149 pytest checks pass.
+- [ ] Review Phase 6 with the leader. Begin Phase 7 only on instruction.

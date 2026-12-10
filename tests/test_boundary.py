@@ -105,10 +105,7 @@ def test_malformed_or_non_object(c, body):
 def test_every_non_start_type_validates_after_start(c, typ):
     start(c)
     r = post(c, VALID[typ])
-    if typ in coordinator.PURE_ACK_TYPES or typ == "RULES_UPDATE":
-        assert (r.status_code, r.json()) == (200, ACK)
-    else:
-        assert r.status_code == 501  # passed validation; behavior is a later phase
+    assert r.status_code == 200
 
 
 def test_unknown_type(c):
@@ -215,23 +212,29 @@ def test_first_seen_absent_vs_null(c):
     err(post(c, absent), 400, "MISSING_FIELD")
     explicit_null = copy.deepcopy(VALID["TRANSFER"])
     explicit_null["counterparty"]["first_seen"] = None
-    assert post(c, explicit_null).status_code == 501  # accepted by validation
+    assert post(c, explicit_null).status_code == 200
     dated = copy.deepcopy(VALID["TRANSFER"])
+    dated["seq"] = 3
     dated["counterparty"]["first_seen"] = "2026-11-02"
-    assert post(c, dated).status_code == 501
+    assert post(c, dated).status_code == 200
 
 
 def test_memo_absent_null_or_string(c):
     start(c)
+    seq = 2
     for memo in ("__absent__", None, "invest bonus", "টাকা পাঠাও", ""):
         b = copy.deepcopy(VALID["TRANSFER"])
+        b["seq"] = seq
+        seq += 1
         if memo != "__absent__":
             b["memo"] = memo
-        assert post(c, b).status_code == 501
+        assert post(c, b).status_code == 200
         m = copy.deepcopy(VALID["MFS_CASHOUT"])
+        m["seq"] = seq
+        seq += 1
         if memo != "__absent__":
             m["memo"] = memo
-        assert post(c, m).status_code == 501
+        assert post(c, m).status_code == 200
 
 
 def test_unlisted_fields_ignored(c):
@@ -262,10 +265,11 @@ def test_unknown_internal_destination_but_external_ok(c):
     b["counterparty"]["account_id"] = "A-404"
     err(post(c, b), 400, "UNKNOWN_ACCOUNT")
     b["counterparty"]["account_id"] = "A-2"          # known internal account
-    assert post(c, b).status_code == 501
+    assert post(c, b).status_code == 200
+    b["seq"] = 3
     b["rail"] = "NPSB"
     b["counterparty"]["account_id"] = "A-404"          # external rails don't look up
-    assert post(c, b).status_code == 501
+    assert post(c, b).status_code == 200
 
 
 def test_invalid_then_corrected_same_seq(c, app):

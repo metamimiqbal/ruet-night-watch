@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from . import rules, store
+from . import ledger, rules, store
 from .validation import MONEY_TYPES, UNKNOWN_ACCOUNT, UNKNOWN_SESSION, ApiError
 
 ACK = {"decision": "ACK", "reason_codes": ["NONE"], "matched_rules": [], "actions": []}
@@ -32,9 +32,14 @@ def canonical_json(obj: dict[str, Any]) -> str:
 
 
 def default_processor(conn: sqlite3.Connection, event: dict[str, Any]) -> tuple[int, dict[str, Any], bool]:
-    """Phase 3 processor: ACK non-money events without side effects; hold 501 for Phases 4-6."""
-    if event["type"] in PURE_ACK_TYPES:
+    """Process every Night Watch event type deterministically inside the SQLite transaction."""
+    etype = event["type"]
+    if etype in PURE_ACK_TYPES:
         return 200, ACK, True
+    if etype in MONEY_TYPES:
+        return ledger.process_money_event(conn, event)
+    if etype == "ANALYST_VERDICT":
+        return ledger.process_analyst_verdict(conn, event)
     return 501, {"error": "NOT_IMPLEMENTED"}, False
 
 

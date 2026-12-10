@@ -61,6 +61,29 @@ CREATE TABLE IF NOT EXISTS events (
     decision TEXT,
     PRIMARY KEY (session_id, seq)
 );
+
+CREATE TABLE IF NOT EXISTS holds (
+    session_id TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    source_account_id TEXT NOT NULL,
+    amount INTEGER NOT NULL,
+    recipient_account_id TEXT,
+    status TEXT NOT NULL,
+    PRIMARY KEY (session_id, seq)
+);
+
+CREATE TABLE IF NOT EXISTS hourly_hold_usage (
+    session_id TEXT NOT NULL,
+    hour_bucket TEXT NOT NULL,
+    used_count INTEGER NOT NULL,
+    PRIMARY KEY (session_id, hour_bucket)
+);
+
+CREATE TABLE IF NOT EXISTS confirmed_fraud_payees (
+    session_id TEXT NOT NULL,
+    payee_account_id TEXT NOT NULL,
+    PRIMARY KEY (session_id, payee_account_id)
+);
 """
 
 
