@@ -1,6 +1,6 @@
-# Phase 7 review handoff
+# Phase 8 (README) review handoff
 
-**State:** Phase 7 (Night 0 replay client, 9-dimension verification suite, latency measurements, and restart recovery check) is complete and awaiting team review. Phase 8 (deployment, README/video, submission, and visibility/freeze) has not started and requires explicit leader authorization for deployment.
+**State:** Root [README.md](README.md) for the hackathon submission is written and verified against the codebase and test results, awaiting team review. Public HTTPS deployment, live-socket external verification, explanation video recording/link, and form submission remain pending leader instruction and deployment authorization.
 
 ## What works (verified)
 
@@ -27,6 +27,18 @@
 - **No live TCP/HTTPS socket verification yet:** all Phase 7 HTTP checks ran in-process via `TestClient` / `httpx.ASGITransport` because the sandbox restricts local HTTP ports. External HTTPS health (`< 90 s`), Render cold start, persistent disk `/var/data`, and external `scripts.replay_night0 --base-url <url>` must be verified in Phase 8 upon deployment authorization.
 - **Phase 1 open items remain:** organizer Discord confirmation on multi-match outcome/reason handling (provisional policy isolated in `app/rules.py::resolve_matches`), participant guidelines, and submission form access.
 
+## Phase 8 — README documentation check
+
+- **Deliverable:** [README.md](README.md) (overview, `GET /health` & `POST /decide` endpoints, verified Night 0 `S-014` `seq 6` JSON decision, plain-language summary of validation/delivery/rules/facts/ledger, setup & run commands, tracked-doc links, AI coding assistant disclosure, and known limitations).
+- **Link & git-tracking audit:** Python check verified all `21` relative markdown links in `README.md` exist on disk and are tracked by git (zero links to gitignored `problem_set/` or `agentic-system/`).
+- **Command checks run after writing `README.md`:**
+  - `.venv/bin/uvicorn --version` → `Running uvicorn 0.56.0 with CPython 3.14.5 on Darwin`
+  - `.venv/bin/python -c "import uvicorn; from app.main import app; assert app is not None; print('ASGI entry point OK')"` → `ASGI entry point OK`
+  - `.venv/bin/pip check` → `No broken requirements found.`
+  - `.venv/bin/python -m pytest -q` → `155 passed, 1 warning in 11.69s`
+  - `.venv/bin/python -m scripts.replay_night0` → `Night P-03 OK | health=0.68 ms | max_decide=31.74 ms`
+- **Still pending (not started):** live-socket uvicorn / external HTTPS URL check (`--base-url`), persistent-disk Render deployment, explanation video link, and organizer form submission.
+
 ## Run
 
 ```sh
@@ -35,4 +47,4 @@
 .venv/bin/python -m pytest -q
 ```
 
-**Next authorized action:** team review of Phase 7. Phase 8 (README, video, authorized public HTTPS deployment, form submission, and freeze) starts only on the leader's instruction.
+**Next authorized action:** team review of [README.md](README.md). Remaining Phase 8 items (explanation video, authorized public HTTPS deployment, external URL verification, README URL/video update, form submission, and visibility freeze) await leader instruction.
