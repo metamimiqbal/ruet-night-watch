@@ -228,6 +228,15 @@ def commit_session_start(
     return _in_tx(conn, _work)
 
 
+def load_history(conn: sqlite3.Connection, session_id: str) -> list[dict[str, Any]]:
+    """Return every committed event for session_id in ascending seq order."""
+    rows = conn.execute(
+        "SELECT event_json FROM events WHERE session_id = ? ORDER BY seq",
+        (session_id,),
+    ).fetchall()
+    return [json.loads(r[0]) for r in rows]
+
+
 def update_session_rules(
     conn: sqlite3.Connection,
     session_id: str,

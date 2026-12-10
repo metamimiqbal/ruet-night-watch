@@ -2,7 +2,7 @@
 
 ## Current Sprint
 
-Phase 4 (rule compiler, typed evaluator, and start/update rule installation) is at review; Phase 5 awaits the leader. Suggested team assignments below give each area a point of contact until the team confirms availability. Tamim owns integration and the final form.
+Phase 5 (complete fact and historical feature resolution) is at review; Phase 6 awaits the leader. Suggested team assignments below give each area a point of contact until the team confirms availability. Tamim owns integration and the final form.
 
 | Owner | Area | Acceptance evidence in later phases |
 | --- | --- | --- |
@@ -23,4 +23,6 @@ Phase 4 (rule compiler, typed evaluator, and start/update rule installation) is 
 - [ ] Phase 3 follow-up: confirm local socket run with `uvicorn app.main:app --port 8000 --workers 1` outside the sandbox.
 - [x] Phase 3 reviewed; Phase 4 started on instruction.
 - [x] Phase 4: deterministic rule compiler, typed condition evaluator, priority/ID ordering, stop behavior, `SESSION_START`/`RULES_UPDATE` compilation and 422 handling, provisional multi-match policy isolated in `resolve_matches` ([docs/rules.md](docs/rules.md)). 131 pytest checks pass.
-- [ ] Review Phase 4 with the leader. Begin Phase 5 only on instruction.
+- [x] Phase 4 reviewed; Phase 5 started on instruction.
+- [x] Phase 5: full keyword inventory ([docs/facts.md](docs/facts.md)), `FactResolver` across all 8 built-ins and 49 features ([app/facts.py](app/facts.py)), `store.load_history` preserving pre-update and declined events, Night 0 seq 6 facts + boundary/missing-key/inclusive tests ([tests/test_facts.py](tests/test_facts.py)). 141 pytest checks pass.
+- [ ] Review Phase 5 with the leader. Begin Phase 6 only on instruction.

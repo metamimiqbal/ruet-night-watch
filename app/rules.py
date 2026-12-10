@@ -986,7 +986,7 @@ def evaluate(compiled: dict, get_fact: Callable[[str], Any]) -> dict:
 
 def event_fact(event: dict, keyword: str) -> Any:
     """Resolve an event.<path> keyword; absent or null is MISSING."""
-    if not keyword.startswith("event."):
+    if keyword not in EVENT_FIELDS:
         return MISSING
     cur: Any = event
     for part in keyword[len("event."):].split("."):
