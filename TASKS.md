@@ -2,7 +2,7 @@
 
 ## Current Sprint
 
-Phase 6 (bank ledger, holds, freezes, hourly capacity, and analyst verdicts) is at review; Phase 7 awaits the leader. Suggested team assignments below give each area a point of contact until the team confirms availability. Tamim owns integration and the final form.
+Phase 7 (Night 0 replay client, 9-dimension verification, restart & timing checks) is at review; Phase 8 awaits leader review and explicit deployment authorization. Suggested team assignments below give each area a point of contact until the team confirms availability. Tamim owns integration and the final form.
 
 | Owner | Area | Acceptance evidence in later phases |
 | --- | --- | --- |
@@ -27,4 +27,7 @@ Phase 6 (bank ledger, holds, freezes, hourly capacity, and analyst verdicts) is 
 - [x] Phase 5: full keyword inventory ([docs/facts.md](docs/facts.md)), `FactResolver` across all 8 built-ins and 49 features ([app/facts.py](app/facts.py)), `store.load_history` preserving pre-update and declined events, Night 0 seq 6 facts + boundary/missing-key/inclusive tests ([tests/test_facts.py](tests/test_facts.py)). 141 pytest checks pass.
 - [x] Phase 5 reviewed; Phase 6 started on instruction.
 - [x] Phase 6: full §10 pipeline ([app/ledger.py](app/ledger.py)), durable `holds`/`hourly_hold_usage`/`confirmed_fraud_payees` ([app/store.py](app/store.py)), all 15 event types live ([app/coordinator.py](app/coordinator.py)), [docs/ledger.md](docs/ledger.md), and full Night 0 + ledger/concurrency/verdict tests ([tests/test_ledger.py](tests/test_ledger.py)). 149 pytest checks pass.
-- [ ] Review Phase 6 with the leader. Begin Phase 7 only on instruction.
+- [x] Phase 6 reviewed; Phase 7 started on instruction.
+- [x] Phase 7: Night 0 HTTP replay client ([scripts/replay_night0.py](scripts/replay_night0.py)), 9-dimension & `NIGHT_WATCH_DB` restart suite ([tests/test_verification.py](tests/test_verification.py)), measured latencies recorded in [TESTING.md](TESTING.md) (slowest `/decide` `1503.07 ms`, 155 pytest checks pass).
+- [ ] Phase 7 follow-up: run `.venv/bin/python -m scripts.replay_night0 --base-url <public_url>` after authorized deployment in Phase 8.
+- [ ] Review Phase 7 with the leader. Authorize Phase 8 (deployment & submission) before proceeding.
