@@ -1,6 +1,6 @@
 # Night Watch | RUET CSE Fest 2K27, Mission 01
 
-**Current handoff — Phase 0 is the planning document you are reading. Phase 1 is next and awaits the team leader's instruction.** Work on one requested phase at a time. At its end, show the changed files, the checks actually run, the result, any open issue, and the commit message. Stop there so the team can review and explain the change.
+**Current handoff — Phase 1 is at team review. Read [the handoff](PROJECT_STATUS.md) before starting work. Phase 2 awaits the team leader's instruction.** Work on one requested phase at a time. At its end, show the changed files, the checks actually run, the result, any open issue, and the commit message. Stop there so the team can review and explain the change.
 
 The deliverable is a public HTTPS service that answers a stream of simulated banking events. The automated grader sees two HTTP routes. The section pages below are Markdown pages for the team and its GitHub repository. A teammate should be able to use them to trace one event from request to response and explain why its balance, rules and facts are correct.
 
@@ -19,7 +19,7 @@ The statement references a separate *Night Watch Participant Guidelines* documen
 
 ## Section pages and workflow gates
 
-These are planned paths relative to the future submission repository. Write each page when its phase begins and keep it short enough to use during the round.
+Paths are relative to the contest repository. The organizer pack and custom workflow links above refer to local-only materials. Write each page when its phase begins and keep it short enough to use during the round.
 
 | Page | First phase | What the page should let a teammate do |
 | --- | --- | --- |
@@ -44,7 +44,7 @@ Use one service instance with a coordinator per session. Each coordinator owns i
 
 ## Phase plan
 
-The target times are planning checkpoints for 10 December 2026 in Dhaka (UTC+06). The **22:00 submission lock** is fixed. Protect the release buffer if a phase overruns. All phases after 0 are pending.
+The target times are planning checkpoints for 10 December 2026 in Dhaka (UTC+06). The **22:00 submission lock** is fixed. Protect the release buffer if a phase overruns. See PROJECT_STATUS.md for current progress.
 
 ### Phase 0 — Record the plan
 
@@ -143,7 +143,7 @@ Measure worst observed latency including gap waits and compilation. Each decide 
 
 ## Git routine for every phase
 
-A **commit** records a local snapshot. A **push** sends committed history to GitHub. The hackathon root initially has no Git repository. The repository under `agentic-system/` belongs to the workflow template. Make contest commits only in the designated contest repository.
+A **commit** records a local snapshot. A **push** sends committed history to GitHub. The hackathon root is the contest Git repository. The repository under `agentic-system/` belongs to the workflow template. Make contest commits only in the designated contest repository.
 
 1. Inspect `git status --short --branch` and `git diff`. Stage only the files for the finished change using `git add -- <paths>`. For the planning snapshot, the only path is `AGENTS.md`.
 2. Read `git diff --cached`. Run the phase's acceptance checks. Record the real commands, outcome and remaining limitations in the handoff.

@@ -1,0 +1,16 @@
+# Local contest inputs and development workflow
+/problem_set/
+/agentic-system/
+.DS_Store
+
+# Developer environments and runtime state
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+.pytest_cache/
+*.sqlite*
+*.db
+*.db-wal
+*.db-shm
