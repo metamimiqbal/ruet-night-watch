@@ -5,7 +5,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from app import main
+from app import coordinator, main
 
 TS = "2026-12-10T22:30:00+06:00"
 CUSTOMER = {"id": "C-1", "segment": "SALARIED", "age_band": "26-35", "account_age_days": 100,
@@ -50,16 +50,17 @@ VALID = {
 }
 
 
-@pytest.fixture(autouse=True)
-def fresh():
-    main.SESSIONS.clear()
-    yield
-    main.SESSIONS.clear()
+@pytest.fixture
+def app(tmp_path):
+    application = main.create_app(str(tmp_path / "boundary.db"))
+    yield application
+    application.state.manager.close()
 
 
 @pytest.fixture
-def c():
-    return TestClient(main.app)
+def c(app):
+    with TestClient(app) as client:
+        yield client
 
 
 def post(c, body):
@@ -103,7 +104,10 @@ def test_malformed_or_non_object(c, body):
 def test_every_non_start_type_validates_after_start(c, typ):
     start(c)
     r = post(c, VALID[typ])
-    assert r.status_code == 501  # passed validation; behavior is a later phase
+    if typ in coordinator.PURE_ACK_TYPES:
+        assert (r.status_code, r.json()) == (200, ACK)
+    else:
+        assert r.status_code == 501  # passed validation; behavior is a later phase
 
 
 def test_unknown_type(c):
@@ -236,10 +240,10 @@ def test_unlisted_fields_ignored(c):
     assert post(c, b).status_code == 200
 
 
-def test_unknown_session(c):
+def test_unknown_session(c, app):
     for typ in ("TRANSFER", "SALARY_CREDIT", "LOGIN", "SESSION_END"):
         err(post(c, VALID[typ]), 400, "UNKNOWN_SESSION")
-    assert main.SESSIONS == {}
+    assert app.state.manager._coordinators == {}
 
 
 def test_unknown_account(c):
@@ -263,18 +267,21 @@ def test_unknown_internal_destination_but_external_ok(c):
     assert post(c, b).status_code == 501
 
 
-def test_invalid_then_corrected_same_seq(c):
+def test_invalid_then_corrected_same_seq(c, app):
     bad = copy.deepcopy(START)
     del bad["config"]["gap_timeout_ms"]
     err(post(c, bad), 400, "MISSING_FIELD")
-    assert main.SESSIONS == {}                         # no state, no slot consumed
+    assert app.state.manager._coordinators == {}        # no state, no slot consumed
     good = copy.deepcopy(START)
     r = post(c, good)
     assert (r.status_code, r.json()) == (200, ACK)     # same seq 1 accepted
     # a 400 after start leaves nothing behind either
-    before = json.dumps(main.SESSIONS, sort_keys=True)
+    coord = app.state.manager._coordinators["S-1"]
+    before_next = coord.next_seq
+    before_deliveries = dict(coord.deliveries)
     err(post(c, {**VALID["TRANSFER"], "amount": 0}), 400, "INVALID_FIELD")
-    assert json.dumps(main.SESSIONS, sort_keys=True) == before
+    assert coord.next_seq == before_next
+    assert coord.deliveries == before_deliveries
 
 
 def test_start_duplicate_and_mismatch(c):

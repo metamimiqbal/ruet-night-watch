@@ -2,7 +2,7 @@
 
 ## Current Sprint
 
-Phase 2 (API boundary) is at review; Phase 3 awaits the leader. Suggested team assignments below give each area a point of contact until the team confirms availability. Tamim owns integration and the final form.
+Phase 3 (ordering, gap deadlines, atomic SQLite persistence, and replay) is at review; Phase 4 awaits the leader. Suggested team assignments below give each area a point of contact until the team confirms availability. Tamim owns integration and the final form.
 
 | Owner | Area | Acceptance evidence in later phases |
 | --- | --- | --- |
@@ -18,4 +18,7 @@ Phase 2 (API boundary) is at review; Phase 3 awaits the leader. Suggested team a
 - [x] Phase 1 reviewed; Phase 2 started on instruction.
 - [x] Phase 2: `/health`, `/decide` validation for all 15 types, exact 400 codes, first_seen absent vs null, invalid events consume no seq, valid SESSION_START ACK. 106 pytest checks pass in-process.
 - [ ] Phase 2 follow-up: run uvicorn locally and curl it (sandbox blocked port 8765).
-- [ ] Review Phase 2 with the leader. Begin Phase 3 only on instruction.
+- [x] Phase 2 reviewed; Phase 3 started on instruction.
+- [x] Phase 3: per-session ordering, monotonic gap timer, multi-slot skip/`STALE_SEQ`, pending coalescing, `PAYLOAD_MISMATCH`, atomic SQLite persistence, and restart replay ([docs/delivery.md](docs/delivery.md)). 120 pytest checks pass (`tests/test_boundary.py` + `tests/test_delivery.py` via `ASGITransport`).
+- [ ] Phase 3 follow-up: confirm local socket run with `uvicorn app.main:app --port 8000 --workers 1` outside the sandbox.
+- [ ] Review Phase 3 with the leader. Begin Phase 4 only on instruction.
