@@ -273,7 +273,7 @@ def _pick_decision_match(s: str, decisions: list[re.Match]) -> re.Match:
     return max(decisions, key=_score)
 
 
-def _split_outcome(s: str) -> tuple[dict[str, Any], str]:
+def _split_outcome(s: str) -> tuple[dict[str, Any], str, bool]:
     decisions = list(_DECISION_RE.finditer(s))
     if not decisions:
         raise CompileError("no decision")
